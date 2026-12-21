@@ -3,7 +3,7 @@
 // Palette: Jet Black, Crisp White, Cobalt Blue, Solar Gold, Burnt Copper/Crimson (zero green, zero pink/purple)
 
 const COLORS = {
-  bg: "#020304",
+  bg: "#06080c",
   white: "#f8fafc",
   whiteSoft: "rgba(248, 250, 252, 0.72)",
   whiteDim: "rgba(248, 250, 252, 0.24)",
@@ -150,25 +150,25 @@ class SpringValue {
 }
 
 const smooth = {
-  dialInton: new SpringValue(0.45, 165, 19),
-  dialLoud: new SpringValue(0.55, 175, 20),
-  dialTremor: new SpringValue(0.42, 160, 19),
-  humanScore: new SpringValue(84.2, 120, 18),
-  brow: new SpringValue(25.4, 140, 20),
-  eyeOpen: new SpringValue(10.8, 140, 20),
-  pupils: new SpringValue(63.8, 140, 20),
-  nose: new SpringValue(54.0, 140, 20),
-  mouthW: new SpringValue(53.2, 140, 20),
-  mouthO: new SpringValue(2.4, 150, 20),
+  dialInton: new SpringValue(0.45, 135, 21),
+  dialLoud: new SpringValue(0.55, 140, 22),
+  dialTremor: new SpringValue(0.42, 130, 21),
+  humanScore: new SpringValue(84.2, 95, 18),
+  brow: new SpringValue(25.4, 115, 21),
+  eyeOpen: new SpringValue(10.8, 115, 21),
+  pupils: new SpringValue(63.8, 115, 21),
+  nose: new SpringValue(54.0, 115, 21),
+  mouthW: new SpringValue(53.2, 115, 21),
+  mouthO: new SpringValue(2.4, 120, 21),
   au: {
-    au1: new SpringValue(0.18, 180, 20),
-    au2: new SpringValue(0.15, 180, 20),
-    au4: new SpringValue(0.12, 180, 20),
-    au6: new SpringValue(0.2, 180, 20),
-    au12: new SpringValue(0.22, 180, 20),
-    au15: new SpringValue(0.1, 180, 20),
-    au25: new SpringValue(0.24, 180, 20),
-    au26: new SpringValue(0.14, 180, 20)
+    au1: new SpringValue(0.18, 150, 23),
+    au2: new SpringValue(0.15, 150, 23),
+    au4: new SpringValue(0.12, 150, 23),
+    au6: new SpringValue(0.2, 150, 23),
+    au12: new SpringValue(0.22, 150, 23),
+    au15: new SpringValue(0.1, 150, 23),
+    au25: new SpringValue(0.24, 150, 23),
+    au26: new SpringValue(0.14, 150, 23)
   }
 };
 
@@ -649,7 +649,7 @@ function drawVideoFaceOverlay(ctx, lm, dx, dy, dw, dh) {
 // ============================================================
 function drawConnected3DMesh(t) {
   const canvas = els.mesh3dCanvas;
-  if (!syncCanvasSize(canvas, 1.5)) return;
+  if (!syncCanvasSize(canvas, 2)) return;
   const ctx = canvas.getContext("2d");
   const w = canvas.width, h = canvas.height;
 
@@ -777,7 +777,7 @@ function drawConnected3DMesh(t) {
 // SECTION 3: 3 SEMICIRCULAR ANALOG NEEDLE DIALS
 // ============================================================
 function drawNeedleDial(canvas, normVal, accentColor) {
-  if (!syncCanvasSize(canvas, 1.5)) return;
+  if (!syncCanvasSize(canvas, 2)) return;
   const ctx = canvas.getContext("2d");
   const w = canvas.width, h = canvas.height;
   ctx.clearRect(0, 0, w, h);
@@ -790,10 +790,23 @@ function drawNeedleDial(canvas, normVal, accentColor) {
   const clamped = clamp(normVal, 0, 1);
   const valAngle = Math.PI + clamped * Math.PI;
 
+  // Machined brushed-silver bezel arc
+  const bezel = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy);
+  bezel.addColorStop(0, "rgba(244, 248, 253, 0.75)");
+  bezel.addColorStop(0.35, "rgba(150, 163, 181, 0.45)");
+  bezel.addColorStop(0.65, "rgba(226, 234, 244, 0.7)");
+  bezel.addColorStop(1, "rgba(143, 158, 176, 0.4)");
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 4, Math.PI - 0.04, Math.PI * 2 + 0.04);
+  ctx.strokeStyle = bezel;
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = "butt";
+  ctx.stroke();
+
   // Recessed outer bezel track
   ctx.beginPath();
   ctx.arc(cx, cy, r, Math.PI, Math.PI * 2);
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+  ctx.strokeStyle = "rgba(206, 216, 230, 0.2)";
   ctx.lineWidth = 2.6;
   ctx.lineCap = "round";
   ctx.stroke();
@@ -834,7 +847,7 @@ function drawNeedleDial(canvas, normVal, accentColor) {
   ctx.lineTo(tipX, tipY);
   ctx.lineTo(cx - Math.cos(perp) * 1.4, cy - Math.sin(perp) * 1.4);
   ctx.closePath();
-  ctx.fillStyle = COLORS.white;
+  ctx.fillStyle = "#f2f6fb";
   ctx.shadowColor = accentColor;
   ctx.shadowBlur = 5;
   ctx.fill();
@@ -855,7 +868,7 @@ function drawNeedleDial(canvas, normVal, accentColor) {
 // ============================================================
 function drawPolygraph() {
   const canvas = els.polygraphCanvas;
-  if (!syncCanvasSize(canvas, 1.5)) return;
+  if (!syncCanvasSize(canvas, 2)) return;
   const ctx = canvas.getContext("2d");
   const w = canvas.width, h = canvas.height;
 
@@ -944,7 +957,7 @@ function pushDemoSpectrogramColumn(t, speak) {
 
 function drawSpectrogram() {
   const canvas = els.spectrogramCanvas;
-  if (!syncCanvasSize(canvas, 1.5)) return;
+  if (!syncCanvasSize(canvas, 2)) return;
   const ctx = canvas.getContext("2d");
   const w = canvas.width, h = canvas.height;
   ctx.drawImage(specBuf, 0, 0, w, h);
@@ -971,7 +984,7 @@ function drawEyeCrosshair(ctx, w, h, tx, ty) {
 }
 
 function drawRealEyeCrop(canvas, video, lm, cA, cB, topP, botP, irisIdx) {
-  if (!syncCanvasSize(canvas, 1.5)) return;
+  if (!syncCanvasSize(canvas, 2)) return;
   const ctx = canvas.getContext("2d");
   const w = canvas.width, h = canvas.height;
   const vw = video.videoWidth, vh = video.videoHeight;
@@ -993,7 +1006,7 @@ function drawRealEyeCrop(canvas, video, lm, cA, cB, topP, botP, irisIdx) {
 }
 
 function drawDemoEyeCrop(canvas, gazeNorm, ear) {
-  if (!syncCanvasSize(canvas, 1.5)) return;
+  if (!syncCanvasSize(canvas, 2)) return;
   const ctx = canvas.getContext("2d");
   const w = canvas.width, h = canvas.height;
   ctx.fillStyle = COLORS.bg;
@@ -1016,7 +1029,7 @@ function drawDemoEyeCrop(canvas, gazeNorm, ear) {
 
 function drawSkinWave(t) {
   const canvas = els.skinCanvas;
-  if (!syncCanvasSize(canvas, 1.5)) return;
+  if (!syncCanvasSize(canvas, 2)) return;
   const ctx = canvas.getContext("2d");
   const w = canvas.width, h = canvas.height;
   ctx.fillStyle = COLORS.bg;
@@ -1046,7 +1059,7 @@ function drawSkinWave(t) {
 
 function drawVocalFolds() {
   const canvas = els.vocalFoldsCanvas;
-  if (!syncCanvasSize(canvas, 1.5)) return;
+  if (!syncCanvasSize(canvas, 2)) return;
   const ctx = canvas.getContext("2d");
   const w = canvas.width, h = canvas.height;
   ctx.fillStyle = COLORS.bg;
@@ -1072,7 +1085,7 @@ function drawVocalFolds() {
 // ============================================================
 function drawVowelPlot() {
   const canvas = els.vowelCanvas;
-  if (!syncCanvasSize(canvas, 1.5)) return;
+  if (!syncCanvasSize(canvas, 2)) return;
   const ctx = canvas.getContext("2d");
   const w = canvas.width, h = canvas.height;
   ctx.fillStyle = COLORS.bg;
@@ -1364,7 +1377,7 @@ function tick(now) {
   }
 
   const canvas = els.hudCanvas;
-  if (!syncCanvasSize(canvas, 1.5)) return;
+  if (!syncCanvasSize(canvas, 2)) return;
   const ctx = canvas.getContext("2d");
   const w = canvas.width, h = canvas.height;
 
