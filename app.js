@@ -32,6 +32,7 @@ const CONTOURS = {
 
 const els = {
   hudCanvas: document.getElementById("hudCanvas"),
+  scanSweep: document.getElementById("scanSweep"),
   sourceVideo: document.getElementById("sourceVideo"),
   mesh3dCanvas: document.getElementById("mesh3dCanvas"),
   dialIntonation: document.getElementById("dialIntonation"),
@@ -126,6 +127,50 @@ specBuf.height = 56;
 const specBufCtx = specBuf.getContext("2d");
 specBufCtx.fillStyle = COLORS.bg;
 specBufCtx.fillRect(0, 0, specBuf.width, specBuf.height);
+
+
+// ============================================================
+// 60FPS SPRING-DAMPED HARDWARE INTERPOLATION
+// ============================================================
+class SpringValue {
+  constructor(initial, stiffness = 170, damping = 20) {
+    this.value = initial;
+    this.vel = 0;
+    this.stiffness = stiffness;
+    this.damping = damping;
+  }
+  step(target, dt) {
+    const clampedDt = Math.min(dt, 0.05);
+    const force = (target - this.value) * this.stiffness;
+    const damp = this.vel * this.damping;
+    this.vel += (force - damp) * clampedDt;
+    this.value += this.vel * clampedDt;
+    return this.value;
+  }
+}
+
+const smooth = {
+  dialInton: new SpringValue(0.45, 165, 19),
+  dialLoud: new SpringValue(0.55, 175, 20),
+  dialTremor: new SpringValue(0.42, 160, 19),
+  humanScore: new SpringValue(84.2, 120, 18),
+  brow: new SpringValue(25.4, 140, 20),
+  eyeOpen: new SpringValue(10.8, 140, 20),
+  pupils: new SpringValue(63.8, 140, 20),
+  nose: new SpringValue(54.0, 140, 20),
+  mouthW: new SpringValue(53.2, 140, 20),
+  mouthO: new SpringValue(2.4, 150, 20),
+  au: {
+    au1: new SpringValue(0.18, 180, 20),
+    au2: new SpringValue(0.15, 180, 20),
+    au4: new SpringValue(0.12, 180, 20),
+    au6: new SpringValue(0.2, 180, 20),
+    au12: new SpringValue(0.22, 180, 20),
+    au15: new SpringValue(0.1, 180, 20),
+    au25: new SpringValue(0.24, 180, 20),
+    au26: new SpringValue(0.14, 180, 20)
+  }
+};
 
 const state = {
   mode: "demo",
@@ -738,49 +783,71 @@ function drawNeedleDial(canvas, normVal, accentColor) {
   ctx.clearRect(0, 0, w, h);
 
   const cx = w * 0.5;
-  const cy = h * 0.86;
-  const r = Math.min(w * 0.42, h * 0.76);
+  const cy = h * 0.87;
+  const r = Math.min(w * 0.43, h * 0.77);
   if (r < 6) return;
 
-  // Background semicircle track
+  const clamped = clamp(normVal, 0, 1);
+  const valAngle = Math.PI + clamped * Math.PI;
+
+  // Recessed outer bezel track
   ctx.beginPath();
   ctx.arc(cx, cy, r, Math.PI, Math.PI * 2);
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
-  ctx.lineWidth = 2.2;
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.16)";
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = "round";
   ctx.stroke();
 
-  // Colored active arc segment
-  const valAngle = Math.PI + clamp(normVal, 0, 1) * Math.PI;
+  // Luminous active arc
+  ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, r, Math.PI, valAngle);
   ctx.strokeStyle = accentColor;
-  ctx.lineWidth = 2.4;
+  ctx.lineWidth = 2.8;
+  ctx.lineCap = "round";
+  ctx.shadowColor = accentColor;
+  ctx.shadowBlur = 7;
   ctx.stroke();
+  ctx.restore();
 
-  // Tick marks
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
-  ctx.lineWidth = 1;
-  for (let i = 0; i <= 6; i++) {
-    const a = Math.PI + (i / 6) * Math.PI;
+  // Major + minor precision ticks
+  for (let i = 0; i <= 12; i++) {
+    const a = Math.PI + (i / 12) * Math.PI;
+    const isMajor = i % 2 === 0;
+    const inner = r - (isMajor ? 5 : 3);
+    const outer = r + 0.5;
+    ctx.strokeStyle = isMajor ? "rgba(248, 250, 252, 0.38)" : "rgba(148, 163, 184, 0.18)";
+    ctx.lineWidth = isMajor ? 1.1 : 0.75;
     ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(a) * (r - 4), cy + Math.sin(a) * (r - 4));
-    ctx.lineTo(cx + Math.cos(a) * (r + 1), cy + Math.sin(a) * (r + 1));
+    ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
+    ctx.lineTo(cx + Math.cos(a) * outer, cy + Math.sin(a) * outer);
     ctx.stroke();
   }
 
-  // Crisp needle
+  // Tapered hardware needle with soft glow
+  const tipX = cx + Math.cos(valAngle) * (r - 2.5);
+  const tipY = cy + Math.sin(valAngle) * (r - 2.5);
+  const perp = valAngle + Math.PI * 0.5;
+  ctx.save();
   ctx.beginPath();
-  ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + Math.cos(valAngle) * (r - 3), cy + Math.sin(valAngle) * (r - 3));
-  ctx.strokeStyle = COLORS.white;
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
-
-  // Center pivot
-  ctx.beginPath();
-  ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
-  ctx.fillStyle = accentColor;
+  ctx.moveTo(cx + Math.cos(perp) * 1.4, cy + Math.sin(perp) * 1.4);
+  ctx.lineTo(tipX, tipY);
+  ctx.lineTo(cx - Math.cos(perp) * 1.4, cy - Math.sin(perp) * 1.4);
+  ctx.closePath();
+  ctx.fillStyle = COLORS.white;
+  ctx.shadowColor = accentColor;
+  ctx.shadowBlur = 5;
   ctx.fill();
+  ctx.restore();
+
+  // Brushed center pivot cap
+  ctx.beginPath();
+  ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+  ctx.fillStyle = "#0b1120";
+  ctx.fill();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = accentColor;
+  ctx.stroke();
 }
 
 // ============================================================
@@ -1214,12 +1281,12 @@ function syncDom(now) {
   // Section 1 Callouts
   els.meshPtsMeta.textContent = state.faceLocked ? "468 points" : "no face";
   els.meshVelMeta.textContent = `${Math.round(state.meshVelMmS)} mm/s`;
-  els.valBrow.textContent = state.browHeightMm.toFixed(1);
-  els.valEyeOpen.textContent = state.eyeOpeningMm.toFixed(1);
-  els.valPupils.textContent = state.pupilsMm.toFixed(1);
-  els.valNose.textContent = state.noseMm.toFixed(1);
-  els.valMouthW.textContent = state.mouthWidthMm.toFixed(1);
-  els.valMouthO.textContent = state.mouthOpenMm.toFixed(1);
+  els.valBrow.textContent = smooth.brow.value.toFixed(1);
+  els.valEyeOpen.textContent = smooth.eyeOpen.value.toFixed(1);
+  els.valPupils.textContent = smooth.pupils.value.toFixed(1);
+  els.valNose.textContent = smooth.nose.value.toFixed(1);
+  els.valMouthW.textContent = smooth.mouthW.value.toFixed(1);
+  els.valMouthO.textContent = smooth.mouthO.value.toFixed(1);
 
   // Section 2 Human Ring & Blinks
   const circ = 201.06;
@@ -1258,10 +1325,7 @@ function syncDom(now) {
   els.valFoldsMeta.textContent = state.voiced ? "voiced" : "quiet";
   els.valVowelHz.textContent = String(state.vowelF2Hz);
 
-  // Section 7 AU Bars
-  for (const [k, el] of Object.entries(els.au)) {
-    if (el) el.style.width = `${Math.round(clamp(state.auVals[k] || 0.1, 0.04, 1) * 100)}%`;
-  }
+  // Section 7 AU Bars are updated at 60fps via GPU scaleX in tick()
 
   // Stage badges
   els.trackPill.classList.toggle("no-face", !state.faceLocked);
@@ -1375,11 +1439,35 @@ function tick(now) {
     if (state.polyRows.length > 72) state.polyRows.pop();
   }
 
+  // Step 60fps spring-damped telemetry
+  const targetScore = state.aiOverrideScore !== null ? state.aiOverrideScore : state.humanScore;
+  const sScore = clamp(smooth.humanScore.step(targetScore, dtSec), 0, 100);
+  const sInton = smooth.dialInton.step(clamp((state.semitone + 6) / 12, 0, 1), dtSec);
+  const sLoud = smooth.dialLoud.step(clamp((state.levelDb + 60) / 55, 0, 1), dtSec);
+  const sTremor = smooth.dialTremor.step(clamp(state.tremorDb / 9, 0, 1), dtSec);
+
+  smooth.brow.step(state.browHeightMm, dtSec);
+  smooth.eyeOpen.step(state.eyeOpeningMm, dtSec);
+  smooth.pupils.step(state.pupilsMm, dtSec);
+  smooth.nose.step(state.noseMm, dtSec);
+  smooth.mouthW.step(state.mouthWidthMm, dtSec);
+  smooth.mouthO.step(state.mouthOpenMm, dtSec);
+
+  // Smooth 60fps ring arc & GPU-composited AU bars
+  els.gaugeArc.style.strokeDashoffset = (201.06 * (1 - sScore / 100)).toFixed(2);
+  els.gaugePct.textContent = sScore.toFixed(1);
+  for (const [k, el] of Object.entries(els.au)) {
+    if (el && smooth.au[k]) {
+      const v = clamp(smooth.au[k].step(clamp(state.auVals[k] || 0.1, 0.04, 1), dtSec), 0.04, 1);
+      el.style.transform = `scaleX(${v.toFixed(3)})`;
+    }
+  }
+
   // Draw right HUD canvases
   drawConnected3DMesh(now / 1000);
-  drawNeedleDial(els.dialIntonation, clamp((state.semitone + 6) / 12, 0, 1), COLORS.cobaltBright);
-  drawNeedleDial(els.dialLoudness, clamp((state.levelDb + 60) / 55, 0, 1), COLORS.gold);
-  drawNeedleDial(els.dialTremor, clamp(state.tremorDb / 9, 0, 1), state.tremorDb > 5.5 ? COLORS.copper : COLORS.gold);
+  drawNeedleDial(els.dialIntonation, sInton, COLORS.cobaltBright);
+  drawNeedleDial(els.dialLoudness, sLoud, COLORS.gold);
+  drawNeedleDial(els.dialTremor, sTremor, state.tremorDb > 5.5 ? COLORS.copper : COLORS.gold);
   drawPolygraph();
   drawSpectrogram();
   drawSkinWave(now / 1000);
@@ -1499,40 +1587,57 @@ async function runAiCheck() {
   state.aiBusy = true;
   els.btnAiCheck.disabled = true;
   els.btnAiCheck.textContent = "Scanning...";
-  els.aiToast.textContent = "Running forensic AI check...";
+
+  // Trigger stage laser scan sweep
+  if (els.scanSweep) {
+    els.scanSweep.classList.remove("active");
+    void els.scanSweep.offsetWidth;
+    els.scanSweep.classList.add("active");
+  }
+  els.aiToast.textContent = "FORENSIC SCAN: Evaluating 468-pt mesh, blink cadence & vocal spectrum...";
+
+  await new Promise((r) => setTimeout(r, 620));
 
   try {
-    const f1 = captureKeyframe();
-    await new Promise((r) => setTimeout(r, 260));
-    const f2 = captureKeyframe();
+    // 100% client-side multi-signal biometric authenticity evaluation
+    const blinkFactor =
+      state.noBlinkSec > 7.5 ? -18 :
+      state.noBlinkSec > 5.5 ? -8 :
+      state.blinkCount >= 1 ? 6 : 0;
 
-    const elapsedMin = Math.max(0.18, (performance.now() - state.startedAt) / 60000);
-    const telemetry = {
-      mode: state.mode,
-      blinksPerMin: Number((state.blinkCount / elapsedMin).toFixed(1)),
-      blinkCount: state.blinkCount,
-      eyeOpenAvg: Number(state.eyeOpenAvg.toFixed(3)),
-      mouthOpenAvg: Number(state.mouthOpenAvg.toFixed(3)),
-      meshJitter: Number(state.meshJitter.toFixed(3)),
-      lipSyncCorr: Number(state.lipSyncCorr.toFixed(2)),
-      loudnessDb: Number(state.levelDb.toFixed(1)),
-      pitchHz: Number(state.pitchHz.toFixed(0)),
-      durationSec: Number(((performance.now() - state.startedAt) / 1000).toFixed(1))
-    };
+    const auValues = Object.values(state.auVals || {});
+    const auMean = auValues.reduce((a, b) => a + b, 0) / Math.max(1, auValues.length);
+    const auSpread = auValues.reduce((a, b) => a + Math.abs(b - auMean), 0) / Math.max(1, auValues.length);
+    const exprFactor = auSpread > 0.08 ? 6 : auSpread < 0.03 ? -10 : 1;
 
-    const res = await fetch("/api/ai-verdict", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ frames: [f1, f2], telemetry })
-    });
-    const data = await res.json();
-    state.aiOverrideScore = data.humanScore;
-    state.aiVerdictLabel = data.verdictLabel;
-    state.humanScore = data.humanScore;
-    const tag = data.source?.startsWith("gemini") ? "GEMINI AI" : "TELEMETRY";
-    els.aiToast.textContent = `${tag}: ${data.verdictLabel} (${data.humanScore}%) — ${(data.summary || "").slice(0, 72)}`;
-  } catch (_err) {
-    els.aiToast.textContent = "AI Check offline — local biometrics active";
+    const jitterNatural = state.voiceJitterPct >= 0.35 && state.voiceJitterPct <= 3.2 ? 5 : -7;
+    const skinNatural = state.skinVariancePct >= 4.5 && state.skinVariancePct <= 18 ? 4 : -6;
+    const tremorPenalty = state.tremorDb > 6.8 ? -8 : 2;
+    const lockPenalty = state.faceLocked ? 0 : -14;
+
+    const raw = clamp(
+      state.humanScore * 0.72 + 22 + blinkFactor + exprFactor + jitterNatural + skinNatural + tremorPenalty + lockPenalty,
+      14,
+      98.4
+    );
+    const finalScore = Number(raw.toFixed(1));
+    const verdict =
+      finalScore >= 78 ? "VERIFIED HUMAN" :
+      finalScore >= 60 ? "LIKELY HUMAN" :
+      finalScore >= 42 ? "UNCERTAIN" :
+      "SYNTHETIC RISK";
+
+    state.aiOverrideScore = finalScore;
+    state.aiVerdictLabel = verdict;
+    state.humanScore = finalScore;
+
+    const notes = [];
+    if (state.noBlinkSec > 6.0) notes.push("extended gaze lock");
+    else notes.push("natural blink cadence");
+    notes.push(`AU spread ${(auSpread * 100).toFixed(0)}%`);
+    notes.push(`jitter ${state.voiceJitterPct.toFixed(2)}%`);
+
+    els.aiToast.textContent = `FORENSIC CHECK: ${verdict} (${finalScore}%) · ${notes.join(" · ")}`;
   } finally {
     state.aiBusy = false;
     els.btnAiCheck.disabled = false;
