@@ -1553,3 +1553,392 @@ html, body {
 .scan-sweep.active {
   animation: sweepDown 1s var(--silk) forwards;
 }
+
+/* ============================================================
+   v5 — FULL 3D METALLIC SILVER HARDWARE UI
+   Brushed gunmetal chassis, raised machined-silver panels with
+   chrome bevels + moving specular sheen, recessed dark-titanium
+   instrument wells. Accents: cobalt, solar gold, burnt copper.
+   ============================================================ */
+:root {
+  --ink-0: #0e1522;
+  --ink-1: #1f2a3a;
+  --ink-2: #425064;
+  --silk5: cubic-bezier(0.22, 1, 0.36, 1);
+  --grain: repeating-linear-gradient(100deg,
+      rgba(255, 255, 255, 0.07) 0px, rgba(255, 255, 255, 0.07) 1px,
+      rgba(20, 28, 40, 0.05) 1px, rgba(20, 28, 40, 0.05) 2px,
+      rgba(255, 255, 255, 0.02) 3px);
+  --grain-fine: repeating-linear-gradient(90deg,
+      rgba(255, 255, 255, 0.10) 0px, rgba(255, 255, 255, 0.10) 1px,
+      rgba(30, 40, 54, 0.05) 1.5px, rgba(30, 40, 54, 0.05) 3px);
+  --silver-panel: linear-gradient(155deg, #eef3f8 0%, #d5dde7 32%, #b5c0ce 68%, #9aa7b8 100%);
+  --bevel-raised:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.92),
+    inset 1.5px 0 0 rgba(255, 255, 255, 0.65),
+    inset 0 -2px 3px rgba(38, 48, 62, 0.42),
+    inset -1.5px 0 2px rgba(38, 48, 62, 0.28),
+    0 10px 24px rgba(24, 32, 44, 0.34),
+    0 2px 5px rgba(24, 32, 44, 0.22);
+  --well-recess:
+    inset 0 3px 10px rgba(10, 16, 26, 0.75),
+    inset 0 1px 2px rgba(0, 0, 0, 0.6),
+    0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+html, body {
+  background: #697686;
+  color: var(--ink-0);
+}
+
+/* Brushed gunmetal-silver chassis plate */
+.app-shell {
+  background:
+    var(--grain),
+    radial-gradient(120% 90% at 18% 0%, rgba(255, 255, 255, 0.28), transparent 55%),
+    radial-gradient(90% 70% at 100% 100%, rgba(20, 28, 40, 0.28), transparent 60%),
+    linear-gradient(145deg, #b8c2ce 0%, #8e9baa 35%, #697686 72%, #525d6b 100%);
+}
+
+.stage-column {
+  background: transparent;
+  border-right: 1px solid rgba(30, 40, 54, 0.35);
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.35);
+  padding: 8px 8px 0;
+}
+
+/* Recessed dark-titanium well for the face stage */
+.stage-frame {
+  background: #0a0e15;
+  border-radius: 12px;
+  border: 1px solid rgba(30, 40, 54, 0.6);
+  box-shadow:
+    inset 0 4px 14px rgba(0, 0, 0, 0.8),
+    inset 0 0 0 2px rgba(20, 28, 40, 0.9),
+    0 2px 0 rgba(255, 255, 255, 0.7),
+    0 0 0 1px rgba(255, 255, 255, 0.25);
+}
+
+.reticle.tl, .reticle.tr { border-color: rgba(226, 234, 244, 0.75); }
+.reticle.bl, .reticle.br { border-color: rgba(200, 211, 224, 0.6); }
+
+/* Small HUD pills over the dark well stay dark glass with silver text */
+.stage-pill, .stage-micro {
+  background: linear-gradient(180deg, rgba(40, 48, 62, 0.85), rgba(14, 19, 28, 0.9));
+  border: 1px solid rgba(214, 224, 238, 0.35);
+  color: #e6edf5;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+.stage-pill.mono-dim { color: #c8d3e0; }
+#aiToast { color: #fcd34d; border-color: rgba(245, 184, 46, 0.55); }
+
+/* Control bar: machined silver rail */
+.control-bar {
+  background: transparent;
+  border-top: none;
+  padding: 7px 0 8px;
+  flex-basis: 44px;
+}
+
+/* 3D polished-silver hardware keys */
+.ctrl-btn,
+.tab-btn {
+  position: relative;
+  background:
+    var(--grain-fine),
+    linear-gradient(180deg, #f8fbfe 0%, #dde4ec 42%, #b9c4d2 100%);
+  border: 1px solid rgba(52, 64, 80, 0.55);
+  color: var(--ink-0);
+  border-radius: 7px;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -2px 2px rgba(38, 48, 62, 0.32),
+    0 3px 6px rgba(24, 32, 44, 0.32),
+    0 1px 2px rgba(24, 32, 44, 0.25);
+  transition: transform 0.18s var(--silk5), box-shadow 0.25s var(--silk5), filter 0.25s var(--silk5);
+}
+
+.ctrl-btn:hover,
+.tab-btn:hover {
+  background:
+    var(--grain-fine),
+    linear-gradient(180deg, #ffffff 0%, #e6ecf3 42%, #c5cfdb 100%);
+  border-color: rgba(52, 64, 80, 0.7);
+  filter: brightness(1.03);
+}
+
+.ctrl-btn:active,
+.tab-btn:active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 3px 6px rgba(30, 40, 54, 0.45),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.5),
+    0 1px 2px rgba(24, 32, 44, 0.25);
+}
+
+.ctrl-btn.primary {
+  background:
+    var(--grain-fine),
+    linear-gradient(180deg, #dbeafe 0%, #93c5fd 45%, #3b82f6 100%);
+  border-color: rgba(23, 58, 120, 0.7);
+  color: #0b1f44;
+}
+
+.ctrl-btn.active {
+  background:
+    var(--grain-fine),
+    linear-gradient(180deg, #93bdfb 0%, #3b82f6 55%, #1d4ed8 100%);
+  border-color: rgba(17, 44, 96, 0.8);
+  color: #ffffff;
+  text-shadow: 0 -1px 0 rgba(10, 25, 60, 0.6);
+  box-shadow:
+    inset 0 2px 5px rgba(10, 25, 60, 0.5),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.35),
+    0 0 14px rgba(59, 130, 246, 0.45),
+    0 1px 2px rgba(24, 32, 44, 0.3);
+}
+
+.ctrl-btn.accent-gold {
+  background:
+    var(--grain-fine),
+    linear-gradient(180deg, #fff3c4 0%, #fcd34d 45%, #e0a51a 100%);
+  border-color: rgba(120, 80, 8, 0.7);
+  color: #3b2703;
+}
+
+.ctrl-btn.accent-copper {
+  background:
+    var(--grain-fine),
+    linear-gradient(180deg, #ffd2bd 0%, #f08a5d 45%, #c2410c 100%);
+  border-color: rgba(110, 38, 10, 0.7);
+  color: #3a1405;
+}
+
+.ctrl-btn.recording {
+  background: linear-gradient(180deg, #f87171 0%, #dc2626 100%);
+  border-color: #7f1d1d;
+  color: #fff;
+}
+
+/* Mobile tabs rail */
+.mobile-tabs {
+  background: transparent;
+  border-bottom: none;
+}
+.tab-btn.active {
+  background:
+    var(--grain-fine),
+    linear-gradient(180deg, #8d99a8 0%, #6b7787 55%, #56616f 100%);
+  border-color: rgba(30, 40, 54, 0.8);
+  color: #f4f8fc;
+  text-shadow: 0 -1px 0 rgba(10, 16, 26, 0.6);
+  box-shadow:
+    inset 0 3px 6px rgba(20, 28, 40, 0.55),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.35),
+    0 1px 0 rgba(255, 255, 255, 0.6);
+}
+
+.forensic-hud {
+  background: transparent;
+}
+
+/* Raised 3D machined-silver blocks */
+.hud-head,
+.hud-sec {
+  position: relative;
+  overflow: hidden;
+  background:
+    var(--grain),
+    radial-gradient(120% 100% at 0% 0%, rgba(255, 255, 255, 0.55), transparent 55%),
+    var(--silver-panel);
+  border: 1px solid rgba(58, 70, 86, 0.55);
+  border-radius: 10px;
+  box-shadow: var(--bevel-raised);
+  background-clip: border-box;
+}
+
+/* remove v3 chrome hairline outline */
+.hud-head::before,
+.hud-sec::before {
+  content: none;
+}
+
+/* Moving directional specular sheen */
+.hud-head::after,
+.hud-sec::after {
+  content: "";
+  position: absolute;
+  top: -40%;
+  bottom: -40%;
+  left: 0;
+  right: auto;
+  width: 38%;
+  height: auto;
+  background: linear-gradient(125deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%);
+  transform: translateX(-160%) skewX(-12deg);
+  opacity: 1;
+  pointer-events: none;
+  z-index: 1;
+  animation: silverSweep 9s var(--silk5) infinite;
+}
+.sec-hv::after { animation-delay: 0.8s; }
+.sec-dials::after { animation-delay: 1.6s; }
+.sec-poly::after { animation-delay: 2.4s; }
+.sec-spec::after { animation-delay: 1.1s; }
+.sec-bio3::after { animation-delay: 1.9s; }
+.sec-footer::after { animation-delay: 2.8s; }
+
+@keyframes silverSweep {
+  0% { transform: translateX(-160%) skewX(-12deg); }
+  38% { transform: translateX(420%) skewX(-12deg); }
+  100% { transform: translateX(420%) skewX(-12deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-head::after, .hud-sec::after { animation: none; opacity: 0; }
+}
+
+/* keep content above sheen */
+.hud-head > *, .hud-sec > * { position: relative; z-index: 2; }
+
+/* Typography: deep charcoal ink on silver */
+.hud-title {
+  background: linear-gradient(180deg, #2a3749 0%, #0e1522 60%, #1f2a3a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.hud-sub { color: var(--ink-2); }
+.brand-pip {
+  background: linear-gradient(135deg, #ffffff, #9aa7b8 55%, #525d6b);
+  box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgba(24, 32, 44, 0.4);
+}
+
+.sec-label { color: var(--ink-0); font-weight: 700; }
+.sec-meta { color: var(--ink-2); }
+.gold-text { color: #8a5a00; }
+.cl-name { color: var(--ink-1); }
+.callout-row strong { color: var(--ink-0); font-weight: 700; }
+.cl-line { background: linear-gradient(90deg, rgba(58, 70, 86, 0.55), rgba(138, 90, 0, 0.45)); }
+.bstat span, .vt-row span { color: var(--ink-2); }
+.bstat strong, .voice-hero strong, .vt-row strong { color: var(--ink-0); }
+.voice-hero span { color: #1d4ed8; }
+.dial-title { color: var(--ink-1); }
+.dial-readout { color: var(--ink-0); }
+.poly-cols { color: var(--ink-1); }
+.bio-head span { color: var(--ink-1); }
+.bio-head strong { color: var(--ink-0); }
+.au-row span { color: var(--ink-1); }
+.hv-left { border-right-color: rgba(58, 70, 86, 0.3); }
+.ring-val span { color: var(--ink-0); }
+.ring-val small { color: var(--ink-2); }
+.ring-bg { stroke: rgba(58, 70, 86, 0.28); }
+.bstat strong.noblink-warn { color: #8a5a00; }
+.bstat strong.noblink-alert { color: #b23a12; }
+
+/* Embossed chrome nameplate */
+.creator-badge {
+  color: var(--ink-0);
+  background:
+    var(--grain-fine),
+    linear-gradient(180deg, #ffffff 0%, #e3e9f0 30%, #b4bfcd 58%, #d9e0e9 80%, #f4f8fc 100%);
+  border: 1px solid rgba(52, 64, 80, 0.65);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.85);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    inset 0 -2px 3px rgba(38, 48, 62, 0.4),
+    0 3px 6px rgba(24, 32, 44, 0.35),
+    0 1px 1px rgba(24, 32, 44, 0.25);
+}
+.creator-badge:hover {
+  border-color: rgba(30, 40, 54, 0.8);
+  color: #000;
+  filter: brightness(1.05);
+  box-shadow:
+    inset 0 1.5px 0 #fff,
+    inset 0 -2px 3px rgba(38, 48, 62, 0.4),
+    0 5px 12px rgba(24, 32, 44, 0.4);
+}
+.creator-badge:active {
+  transform: translateY(1px) scale(0.98);
+  box-shadow: inset 0 3px 6px rgba(30, 40, 54, 0.45);
+}
+.creator-badge .x-icon { color: #0e1522; }
+.creator-badge strong { color: #0e1522; }
+
+/* Verdict pill: polished enamel */
+.verdict-pill.state-gold {
+  background: linear-gradient(180deg, #fff1bf, #f5b82e);
+  border: 1px solid rgba(120, 80, 8, 0.65);
+  color: #3b2703;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 2px 4px rgba(24, 32, 44, 0.3);
+}
+.verdict-pill.state-cobalt {
+  background: linear-gradient(180deg, #dbeafe, #60a5fa);
+  border: 1px solid rgba(23, 58, 120, 0.65);
+  color: #0b1f44;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), 0 2px 4px rgba(24, 32, 44, 0.3);
+}
+.verdict-pill.state-copper {
+  background: linear-gradient(180deg, #f08a5d, #c2410c);
+  border-color: #7c2d12;
+  color: #fff;
+}
+
+/* Recessed dark-titanium instrument wells */
+.mesh-3d-box,
+.poly-canvas-wrap,
+.spec-canvas-wrap,
+.eye-strip,
+.bio-canvas-box,
+.vowel-canvas-wrap {
+  background: #080b11;
+  border: 1px solid rgba(30, 40, 54, 0.7);
+  border-radius: 6px;
+  box-shadow: var(--well-recess);
+}
+
+/* Dial cells become recessed wells with silver bezel ring */
+.dial-cell {
+  background:
+    radial-gradient(120% 100% at 50% 0%, #161d29 0%, #0a0e15 70%);
+  border: 1px solid rgba(30, 40, 54, 0.75);
+  border-radius: 8px;
+  box-shadow:
+    inset 0 3px 10px rgba(0, 0, 0, 0.8),
+    0 1px 0 rgba(255, 255, 255, 0.8),
+    0 0 0 2px rgba(200, 211, 224, 0.55);
+}
+.dial-cell .dial-title { color: #c8d3e0; padding-top: 2px; }
+.dial-cell .dial-readout { color: #f0f5fa; padding-bottom: 2px; }
+
+/* AU tracks engraved into silver */
+.au-track {
+  background: rgba(40, 52, 68, 0.35);
+  box-shadow: inset 0 1px 2px rgba(20, 28, 40, 0.55), 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+.au-track i {
+  background: linear-gradient(90deg, #1d4ed8 0%, #3b82f6 45%, #d99a10 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+
+/* v5 polish: thicker sculpted silver frame around the stage + stronger ring */
+.stage-column { padding: 12px 12px 0; }
+.stage-frame {
+  box-shadow:
+    inset 0 4px 14px rgba(0, 0, 0, 0.8),
+    inset 0 0 0 2px rgba(20, 28, 40, 0.9),
+    0 0 0 3px rgba(226, 233, 241, 0.9),
+    0 0 0 4px rgba(70, 82, 98, 0.7),
+    0 3px 0 4px rgba(255, 255, 255, 0.55),
+    0 12px 26px 4px rgba(24, 32, 44, 0.38);
+}
+.control-bar { padding: 9px 12px 10px; flex-basis: 48px; }
+.ring-bg { stroke: rgba(40, 52, 68, 0.38); }
+.ring-fg { filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.6)); }
+.au-track { background: rgba(40, 52, 68, 0.45); }
+@media (max-width: 959px) {
+  .stage-column { padding: 8px 8px 0; }
+  .control-bar { padding: 6px 8px 7px; flex-basis: 42px; }
+}
