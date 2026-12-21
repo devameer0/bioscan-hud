@@ -300,7 +300,8 @@ async function initFaceLandmarker() {
     // Extract actual MediaPipe tessellation edge list for connected 3D wireframe
     if (Array.isArray(FaceLandmarker.FACE_LANDMARKS_TESSELATION)) {
       // Sample every 2nd edge for crisp high-FPS 3D wireframe without clutter
-      state.tessellationEdges = FaceLandmarker.FACE_LANDMARKS_TESSELATION.filter((_, i) => i % 2 === 0);
+      state.tessellationEdges = FaceLandmarker.FACE_LANDMARKS_TESSELATION.slice();
+      state.meshTriangles = buildTrianglesFromEdges(state.tessellationEdges);
     }
 
     const filesetResolver = await FilesetResolver.forVisionTasks(
@@ -645,15 +646,277 @@ function drawVideoFaceOverlay(ctx, lm, dx, dy, dw, dh) {
 }
 
 // ============================================================
-// SECTION 1: CONNECTED 3D WIREFRAME FACE MESH
+// SECTION 1: METALLIC SILVER 3D FACE — NORMAL-BASED BLINN-PHONG SHINE
 // ============================================================
+function buildTrianglesFromEdges(edges) {
+  const adj = new Map();
+  const add = (a, b) => {
+    if (!adj.has(a)) adj.set(a, new Set());
+    adj.get(a).add(b);
+  };
+  for (const e of edges) {
+    add(e.start, e.end);
+    add(e.end, e.start);
+  }
+  const tris = [];
+  const seen = new Set();
+  for (const e of edges) {
+    const a = e.start, b = e.end;
+    const na = adj.get(a), nb = adj.get(b);
+    if (!na || !nb) continue;
+    for (const c of na) {
+      if (c === b || !nb.has(c)) continue;
+      const key = [a, b, c].sort((x, y) => x - y).join(",");
+      if (seen.has(key)) continue;
+      seen.add(key);
+      tris.push([a, b, c]);
+    }
+  }
+  return tris;
+}
+
+// Procedural sculpted demo bust (dense triangulated head with facial relief)
+let demoBust = null;
+function getDemoBust() {
+  if (demoBust) return demoBust;
+  const rows = 34, cols = 44;
+  const verts = [];
+  const tris = [];
+  const gauss = (x, y, cx, cy, sx, sy) => Math.exp(-(((x - cx) / sx) ** 2 + ((y - cy) / sy) ** 2));
+  for (let r = 0; r <= rows; r++) {
+    const v = r / rows;
+    const yy = (v - 0.5) * 2;      // -1 top .. 1 bottom
+    for (let c = 0; c <= cols; c++) {
+      const u = c / cols;
+      const xx = (u - 0.5) * 2;
+      const jaw = yy > 0.15 ? 1 - 0.42 * ((yy - 0.15) / 0.85) ** 1.6 : 1;
+      const topTaper = yy < -0.55 ? 1 - 0.25 * ((-yy - 0.55) / 0.45) ** 2 : 1;
+      const halfW = Math.sqrt(Math.max(0, 1 - yy * yy)) * jaw * topTaper;
+      const x = xx * halfW;
+      const y = yy;
+      let z = Math.sqrt(Math.max(0, 1 - xx * xx)) * Math.sqrt(Math.max(0, 1 - yy * yy * 0.55)) * 0.62;
+      z += 0.20 * gauss(x, y, 0, 0.02, 0.13, 0.30);          // nose bridge
+      z += 0.10 * gauss(x, y, 0, 0.26, 0.10, 0.07);           // nose tip
+      z += 0.07 * gauss(x, y, -0.42, -0.02, 0.20, 0.12);      // left cheekbone
+      z += 0.07 * gauss(x, y, 0.42, -0.02, 0.20, 0.12);       // right cheekbone
+      z += 0.06 * gauss(x, y, 0, -0.36, 0.55, 0.08);          // brow ridge
+      z -= 0.07 * gauss(x, y, -0.34, -0.20, 0.15, 0.08);      // left eye socket
+      z -= 0.07 * gauss(x, y, 0.34, -0.20, 0.15, 0.08);       // right eye socket
+      z += 0.06 * gauss(x, y, 0, 0.50, 0.26, 0.07);           // lips
+      z -= 0.035 * gauss(x, y, 0, 0.40, 0.20, 0.025);         // philtrum
+      z += 0.05 * gauss(x, y, 0, 0.74, 0.22, 0.09);           // chin
+      verts.push({ x, y, z });
+    }
+  }
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const i0 = r * (cols + 1) + c;
+      const i1 = i0 + 1;
+      const i2 = i0 + (cols + 1);
+      const i3 = i2 + 1;
+      tris.push([i0, i2, i1]);
+      tris.push([i1, i2, i3]);
+    }
+  }
+  demoBust = { verts, tris };
+  return demoBust;
+}
+
+// 2-light studio rig + Blinn-Phong metallic silver. Normals in screen space, +z toward camera.
+function shadeSilverFacet(nx, ny, nz, t, brushed) {
+  const ka = -0.55 + Math.sin(t * 0.45) * 0.38;
+  const klx = Math.sin(ka) * 0.75, kly = -0.62, klz = Math.cos(ka) * 0.75;
+  const klen = Math.hypot(klx, kly, klz) || 1;
+  const Kx = klx / klen, Ky = kly / klen, Kz = klz / klen;
+  const rlen = Math.hypot(0.78, 0.55, 0.30);
+  const Rx = 0.78 / rlen, Ry = 0.55 / rlen, Rz = 0.30 / rlen;
+
+  const ndotk = Math.max(0, nx * Kx + ny * Ky + nz * Kz);
+  const ndotr = Math.max(0, nx * Rx + ny * Ry + nz * Rz);
+  const ndotv = Math.max(0, nz);
+
+  let hx = Kx, hy = Ky, hz = Kz + 1;
+  const hl = Math.hypot(hx, hy, hz) || 1;
+  hx /= hl; hy /= hl; hz /= hl;
+  const specK = Math.pow(Math.max(0, nx * hx + ny * hy + nz * hz), 28);
+
+  let r2x = Rx, r2y = Ry, r2z = Rz + 1;
+  const rl2 = Math.hypot(r2x, r2y, r2z) || 1;
+  r2x /= rl2; r2y /= rl2; r2z /= rl2;
+  const specR = Math.pow(Math.max(0, nx * r2x + ny * r2y + nz * r2z), 48);
+
+  const fres = Math.pow(1 - ndotv, 3.0);
+  const brush = brushed ? 0.975 + 0.025 * Math.sin(ny * 26) : 1;
+  const d = Math.min(1, (0.16 + 0.70 * ndotk + 0.16 * ndotr) * brush);
+
+  let rC, gC, bC;
+  if (d < 0.55) {
+    const k = d / 0.55;
+    rC = 36 + (154 - 36) * k; gC = 44 + (168 - 44) * k; bC = 56 + (186 - 56) * k;
+  } else {
+    const k = (d - 0.55) / 0.45;
+    rC = 154 + (214 - 154) * k; gC = 168 + (220 - 168) * k; bC = 186 + (232 - 186) * k;
+  }
+  const glint = Math.min(1, specK * 1.15 + specR * 0.7);
+  rC += (244 - rC) * glint + fres * 70;
+  gC += (248 - gC) * glint + fres * 78;
+  bC += (255 - bC) * glint + fres * 90;
+  const shine = Math.min(1, glint + fres * 0.6 + ndotk * 0.35);
+  return [Math.min(255, rC) | 0, Math.min(255, gC) | 0, Math.min(255, bC) | 0, shine];
+}
+
+// pts: array of [sx, sy, z3] with +z toward camera
+const smoothCache = new WeakMap();
+let silverRaster = null;
+
+// Per-pixel barycentric Gouraud rasterizer (true smooth normal-interpolated shine)
+function rasterSilverTriangles(ctx, w, h, tris, pts, shades, alpha, depthOrder) {
+  if (!silverRaster || silverRaster.canvas.width !== w || silverRaster.canvas.height !== h) {
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    silverRaster = { canvas: c, ctx: c.getContext("2d", { willReadFrequently: true }) };
+  }
+  const rc = silverRaster.ctx;
+  const img = rc.createImageData(w, h);
+  const D = img.data;
+  const Z = new Float32Array(w * h).fill(-1e9);
+
+  for (const [i] of depthOrder) {
+    const tri = tris[i];
+    const A = pts[tri[0]], B = pts[tri[1]], C = pts[tri[2]];
+    const sA = shades[tri[0]], sB = shades[tri[1]], sC = shades[tri[2]];
+    const denom = (B[1] - C[1]) * (A[0] - C[0]) + (C[0] - B[0]) * (A[1] - C[1]);
+    if (Math.abs(denom) < 1e-9) continue;
+    const minX = Math.max(0, Math.floor(Math.min(A[0], B[0], C[0])));
+    const maxX = Math.min(w - 1, Math.ceil(Math.max(A[0], B[0], C[0])));
+    const minY = Math.max(0, Math.floor(Math.min(A[1], B[1], C[1])));
+    const maxY = Math.min(h - 1, Math.ceil(Math.max(A[1], B[1], C[1])));
+    for (let y = minY; y <= maxY; y++) {
+      const py = y + 0.5;
+      for (let x = minX; x <= maxX; x++) {
+        const px = x + 0.5;
+        let l1 = ((B[1] - C[1]) * (px - C[0]) + (C[0] - B[0]) * (py - C[1])) / denom;
+        let l2 = ((C[1] - A[1]) * (px - C[0]) + (A[0] - C[0]) * (py - C[1])) / denom;
+        let l3 = 1 - l1 - l2;
+        if (l1 < -0.002 || l2 < -0.002 || l3 < -0.002) continue;
+        const z = l1 * A[2] + l2 * B[2] + l3 * C[2];
+        const idx = y * w + x;
+        if (z < Z[idx]) continue;
+        Z[idx] = z;
+        const o = idx * 4;
+        D[o] = l1 * sA[0] + l2 * sB[0] + l3 * sC[0];
+        D[o + 1] = l1 * sA[1] + l2 * sB[1] + l3 * sC[1];
+        D[o + 2] = l1 * sA[2] + l2 * sB[2] + l3 * sC[2];
+        D[o + 3] = 255;
+      }
+    }
+  }
+  rc.putImageData(img, 0, 0);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(silverRaster.canvas, 0, 0);
+  ctx.restore();
+}
+
+function renderSilverMesh(ctx, pts, tris, t, opts) {
+  const order = [];
+  for (let i = 0; i < tris.length; i++) {
+    const tri = tris[i];
+    const A = pts[tri[0]], B = pts[tri[1]], C = pts[tri[2]];
+    if (!A || !B || !C) continue;
+    order.push([i, (A[2] + B[2] + C[2]) / 3]);
+  }
+  order.sort((p, q) => p[1] - q[1]); // back to front
+
+  const alpha = opts.alpha;
+
+  // Smooth per-vertex normals (area-weighted) for curved chrome shading
+  const NA = new Float32Array(pts.length * 3);
+  for (let i = 0; i < tris.length; i++) {
+    const tri = tris[i];
+    const A = pts[tri[0]], B = pts[tri[1]], C = pts[tri[2]];
+    if (!A || !B || !C) continue;
+    const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2];
+    const vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (nz < 0) { nx = -nx; ny = -ny; nz = -nz; } // orient toward camera
+    for (let k = 0; k < 3; k++) { NA[tri[k] * 3] += nx; NA[tri[k] * 3 + 1] += ny; NA[tri[k] * 3 + 2] += nz; }
+  }
+  const shades = new Array(pts.length);
+  for (let i = 0; i < pts.length; i++) {
+    if (!pts[i]) { shades[i] = [0, 0, 0, 0]; continue; }
+    let x = NA[i * 3], y = NA[i * 3 + 1], z = NA[i * 3 + 2];
+    const l = Math.hypot(x, y, z);
+    if (l < 1e-9) { shades[i] = shadeSilverFacet(0, 0, 1, t, opts.brushed); continue; }
+    x /= l; y /= l; z /= l;
+    if (z < 0) { x = -x; y = -y; z = -z; }
+    shades[i] = shadeSilverFacet(x, y, z, t, opts.brushed);
+  }
+
+  if (opts.smooth) {
+    rasterSilverTriangles(ctx, ctx.canvas.width, ctx.canvas.height, tris, pts, shades, alpha, order);
+  } else {
+    ctx.save();
+    for (const [i] of order) {
+      const tri = tris[i];
+      const A = pts[tri[0]], B = pts[tri[1]], C = pts[tri[2]];
+      const r0 = Math.round((shades[tri[0]][0] + shades[tri[1]][0] + shades[tri[2]][0]) / 3);
+      const g0 = Math.round((shades[tri[0]][1] + shades[tri[1]][1] + shades[tri[2]][1]) / 3);
+      const b0 = Math.round((shades[tri[0]][2] + shades[tri[1]][2] + shades[tri[2]][2]) / 3);
+      const col = "rgba(" + r0 + "," + g0 + "," + b0 + "," + alpha + ")";
+      ctx.beginPath();
+      ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.lineTo(C[0], C[1]); ctx.closePath();
+      ctx.fillStyle = col; ctx.fill();
+      ctx.strokeStyle = col; ctx.lineWidth = 0.7; ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  if (opts.wire) {
+    const buckets = [[], [], [], []];
+    for (let i = 0; i < tris.length; i++) {
+      const tri = tris[i];
+      const A = pts[tri[0]], B = pts[tri[1]], C = pts[tri[2]];
+      if (!A || !B || !C) continue;
+      const s = (shades[tri[0]][3] + shades[tri[1]][3] + shades[tri[2]][3]) / 3;
+      const bucket = s > 0.78 ? 3 : s > 0.55 ? 2 : s > 0.32 ? 1 : 0;
+      buckets[bucket].push(A, B, B, C, C, A);
+    }
+    const wa = opts.wireAlpha;
+    const styles = [
+      ["rgba(52,62,76," + 0.30 * wa + ")", 0.45],
+      ["rgba(150,164,182," + 0.36 * wa + ")", 0.5],
+      ["rgba(214,224,238," + 0.5 * wa + ")", 0.55],
+      ["rgba(244,248,255," + 0.8 * wa + ")", 0.65]
+    ];
+    ctx.save();
+    for (let k = 0; k < 4; k++) {
+      const list = buckets[k];
+      if (!list.length) continue;
+      ctx.beginPath();
+      for (let j = 0; j < list.length; j += 2) {
+        ctx.moveTo(list[j][0], list[j][1]);
+        ctx.lineTo(list[j + 1][0], list[j + 1][1]);
+      }
+      ctx.strokeStyle = styles[k][0];
+      ctx.lineWidth = styles[k][1];
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
 function drawConnected3DMesh(t) {
   const canvas = els.mesh3dCanvas;
   if (!syncCanvasSize(canvas, 2)) return;
   const ctx = canvas.getContext("2d");
   const w = canvas.width, h = canvas.height;
 
-  ctx.fillStyle = COLORS.bg;
+  const bg = ctx.createRadialGradient(w * 0.5, h * 0.46, 4, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+  bg.addColorStop(0, "#1a212b");
+  bg.addColorStop(0.55, "#0b0f15");
+  bg.addColorStop(1, "#06080c");
+  ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
   const cx = w * 0.5;
@@ -661,43 +924,37 @@ function drawConnected3DMesh(t) {
   const yaw = Math.sin(t * 0.7) * 0.34;
   const cosY = Math.cos(yaw);
   const sinY = Math.sin(yaw);
+  const live = state.mode !== "demo" && state.lastLandmarks && state.lastLandmarks.length >= 468;
 
-  if (state.mode !== "demo" && state.lastLandmarks && state.lastLandmarks.length >= 468) {
+  if (live) {
     const lm = state.lastLandmarks;
     const anchor = lm[1];
-    // Fit scale to box cleanly using face height (10 -> 152)
     const faceH = Math.max(0.15, dist2D(lm[10], lm[152]));
     const scale = (Math.min(w, h) * 0.78) / faceH;
 
-    const proj = (idx) => {
-      const p = lm[idx];
+    const pts = new Array(lm.length);
+    for (let i = 0; i < lm.length; i++) {
+      const p = lm[i];
       const dx = p.x - anchor.x;
       const dy = p.y - anchor.y;
-      const dz = (p.z || 0) - (anchor.z || 0);
-      const rx = dx * cosY - dz * sinY;
-      return [cx + rx * scale, cy + dy * scale];
-    };
-
-    // Draw real connected triangular tessellation wireframe!
-    if (state.tessellationEdges && state.tessellationEdges.length > 0) {
-      ctx.beginPath();
-      for (let i = 0; i < state.tessellationEdges.length; i++) {
-        const edge = state.tessellationEdges[i];
-        const a = proj(edge.start);
-        const b = proj(edge.end);
-        ctx.moveTo(a[0], a[1]);
-        ctx.lineTo(b[0], b[1]);
-      }
-      ctx.strokeStyle = "rgba(248, 250, 252, 0.34)";
-      ctx.lineWidth = 0.65;
-      ctx.stroke();
+      const dz = -((p.z || 0) - (anchor.z || 0)); // MediaPipe: smaller z = closer
+      const xr = dx * cosY + dz * sinY;
+      const zr = -dx * sinY + dz * cosY;
+      pts[i] = [cx + xr * scale, cy + dy * scale, zr * scale];
     }
 
-    // Crisp feature contours on top (eyes, brows, lips, silhouette)
+    if ((!state.meshTriangles || !state.meshTriangles.length) && state.tessellationEdges) {
+      state.meshTriangles = buildTrianglesFromEdges(state.tessellationEdges);
+    }
+    if (state.meshTriangles && state.meshTriangles.length) {
+      renderSilverMesh(ctx, pts, state.meshTriangles, t, { alpha: 0.56, wire: true, wireAlpha: 0.9, brushed: true, smooth: true });
+    }
+
     const draw3DChain = (idxs, stroke, lw) => {
       ctx.beginPath();
       for (let i = 0; i < idxs.length; i++) {
-        const pt = proj(idxs[i]);
+        const pt = pts[idxs[i]];
+        if (!pt) continue;
         if (i === 0) ctx.moveTo(pt[0], pt[1]);
         else ctx.lineTo(pt[0], pt[1]);
       }
@@ -705,70 +962,39 @@ function drawConnected3DMesh(t) {
       ctx.lineWidth = lw;
       ctx.stroke();
     };
-
-    draw3DChain(CONTOURS.silhouette, "rgba(248, 250, 252, 0.68)", 1.0);
-    draw3DChain(CONTOURS.leftEye, COLORS.gold, 1.15);
-    draw3DChain(CONTOURS.rightEye, COLORS.gold, 1.15);
-    draw3DChain(CONTOURS.lipsOuter, "rgba(245, 184, 46, 0.85)", 1.05);
-    draw3DChain(CONTOURS.noseBridge, "rgba(248, 250, 252, 0.72)", 0.9);
+    draw3DChain(CONTOURS.silhouette, "rgba(226,234,244,0.75)", 1.0);
+    draw3DChain(CONTOURS.leftEye, "rgba(245,184,46,0.95)", 1.15);
+    draw3DChain(CONTOURS.rightEye, "rgba(245,184,46,0.95)", 1.15);
+    draw3DChain(CONTOURS.lipsOuter, "rgba(245,184,46,0.85)", 1.05);
+    draw3DChain(CONTOURS.noseBridge, "rgba(244,248,255,0.85)", 0.9);
   } else {
-    // Procedural dense connected 3D wireframe head mesh (Demo / standby)
-    const rx = Math.min(w, h) * 0.35;
-    const ry = rx * 1.26;
-    const rows = 10;
-    const cols = 12;
-    const grid = [];
+    const bust = getDemoBust();
+    const rx = Math.min(w, h) * 0.40;
+    const ry = rx * 1.22;
+    const rz = rx * 0.95;
+    const pts = bust.verts.map((p) => {
+      const x3 = p.x * rx, y3 = p.y * ry, z3 = p.z * rz;
+      return [cx + x3 * cosY + z3 * sinY, cy + y3, -x3 * sinY + z3 * cosY];
+    });
+    renderSilverMesh(ctx, pts, bust.tris, t, { alpha: 0.94, wire: true, wireAlpha: 0.28, brushed: true, smooth: true });
 
-    for (let r = 0; r <= rows; r++) {
-      const v = (r / rows) * Math.PI - Math.PI * 0.5;
-      const rowPts = [];
-      for (let c = 0; c <= cols; c++) {
-        const u = ((c / cols) - 0.5) * Math.PI * 1.15 + yaw;
-        const x = Math.cos(v) * Math.sin(u) * rx;
-        const y = Math.sin(v) * ry;
-        const z = Math.cos(v) * Math.cos(u);
-        rowPts.push({ x: cx + x, y: cy + y, z });
-      }
-      grid.push(rowPts);
-    }
-
-    ctx.beginPath();
-    for (let r = 0; r <= rows; r++) {
-      for (let c = 0; c <= cols; c++) {
-        const p = grid[r][c];
-        if (p.z < -0.1) continue;
-        if (c < cols && grid[r][c + 1].z >= -0.1) {
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(grid[r][c + 1].x, grid[r][c + 1].y);
-        }
-        if (r < rows && grid[r + 1][c].z >= -0.1) {
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(grid[r + 1][c].x, grid[r + 1][c].y);
-        }
-        if (r < rows && c < cols && grid[r + 1][c + 1].z >= -0.1) {
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(grid[r + 1][c + 1].x, grid[r + 1][c + 1].y);
-        }
-      }
-    }
-    ctx.strokeStyle = "rgba(248, 250, 252, 0.42)";
-    ctx.lineWidth = 0.7;
-    ctx.stroke();
-
-    // Gold eyes + lips wireframe highlight
-    const eyeXOff = rx * 0.34;
-    const eyeY = cy - ry * 0.14;
-    const shiftX = Math.sin(yaw) * rx * 0.45;
-    ctx.strokeStyle = COLORS.gold;
+    const P = (x, y) => [cx + x * rx * cosY + 0.62 * rz * sinY, cy + y * ry];
     ctx.lineWidth = 1.2;
+    for (const ex of [-0.34, 0.34]) {
+      const e = P(ex, -0.20);
+      ctx.beginPath();
+      ctx.ellipse(e[0], e[1], rx * 0.13, ry * 0.045, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(245,184,46,0.9)";
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(e[0], e[1], Math.max(1.6, rx * 0.035), 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(245,184,46,0.95)";
+      ctx.fill();
+    }
+    const m = P(0, 0.50);
     ctx.beginPath();
-    ctx.ellipse(cx - eyeXOff + shiftX, eyeY, rx * 0.16, ry * 0.06, 0, 0, Math.PI * 2);
-    ctx.ellipse(cx + eyeXOff + shiftX, eyeY, rx * 0.16, ry * 0.06, 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.ellipse(cx + shiftX, cy + ry * 0.38, rx * 0.28, ry * 0.08, 0, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(245, 184, 46, 0.8)";
+    ctx.ellipse(m[0], m[1], rx * 0.24, ry * 0.05, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(244,248,255,0.8)";
     ctx.stroke();
   }
 }
@@ -1202,74 +1428,56 @@ function renderDemoStage(ctx, w, h, t) {
   state.skinHist.push(0.5 + Math.sin(t * 2.2) * 0.22);
   if (state.skinHist.length > 44) state.skinHist.shift();
 
-  // Draw crisp demo wireframe face on left stage
-  const cx = w * 0.5 + yaw * w * 0.05;
+  // Draw gleaming metallic silver 3D bust on left stage
+  const cx = w * 0.5;
   const cy = h * 0.5;
   const rx = Math.min(w * 0.17, h * 0.27);
   const ry = rx * 1.32;
+  const rz = rx * 0.95;
+  const cosY2 = Math.cos(yaw), sinY2 = Math.sin(yaw);
+  const bust = getDemoBust();
+  const pts = bust.verts.map((p) => {
+    const x3 = p.x * rx, y3 = p.y * ry, z3 = p.z * rz;
+    return [cx + x3 * cosY2 + z3 * sinY2, cy + y3, -x3 * sinY2 + z3 * cosY2];
+  });
+  renderSilverMesh(ctx, pts, bust.tris, t, { alpha: 0.92, wire: true, wireAlpha: 0.26, brushed: true, smooth: true });
 
   ctx.save();
-  ctx.strokeStyle = "rgba(248, 250, 252, 0.36)";
-  ctx.lineWidth = 0.9;
-  ctx.beginPath();
-  ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
-  ctx.stroke();
-
-  for (let lat = -4; lat <= 4; lat++) {
-    const f = lat / 5;
-    const rw = Math.sqrt(Math.max(0.05, 1 - f * f)) * rx;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy + f * ry * 0.9, rw, rw * 0.14, 0, 0, Math.PI);
-    ctx.stroke();
-  }
-  for (let lon = -3; lon <= 3; lon++) {
-    const off = (lon / 3.5 + yaw * 0.7) * rx;
-    ctx.beginPath();
-    ctx.moveTo(cx + off * 0.3, cy - ry);
-    ctx.quadraticCurveTo(cx + off * 1.12, cy, cx + off * 0.26, cy + ry);
-    ctx.stroke();
-  }
-
-  // White landmark dots
-  ctx.fillStyle = "rgba(248, 250, 252, 0.85)";
-  for (let r = -6; r <= 6; r++) {
-    const yf = r / 6.5;
-    const rw = Math.sqrt(Math.max(0.04, 1 - yf * yf)) * rx;
-    const pts = Math.max(5, Math.round(13 * Math.sqrt(Math.max(0.1, 1 - yf * yf))));
-    for (let j = 0; j < pts; j++) {
-      const xf = (j / (pts - 1)) * 2 - 1;
-      ctx.fillRect(cx + xf * rw + yaw * rx * 0.2 - 0.9, cy + yf * ry - 0.9, 1.8, 1.8);
-    }
-  }
-
-  // Eyes + Solar gold pupils
-  const eyeY = cy - ry * 0.14;
-  const eyeSep = rx * 0.42;
+  const shift = sinY2 * rx * 0.37;
+  const eyeY = cy - ry * 0.20;
+  const eyeSep = rx * 0.34;
   const gazeX = Math.sin(t * 1.1) * rx * 0.05;
-  for (const ex of [cx - eyeSep + yaw * rx * 0.3, cx + eyeSep + yaw * rx * 0.3]) {
-    ctx.strokeStyle = "rgba(248, 250, 252, 0.8)";
-    ctx.lineWidth = 1.2;
+  for (const ex of [cx - eyeSep + shift, cx + eyeSep + shift]) {
     ctx.beginPath();
-    ctx.ellipse(ex, eyeY, rx * 0.16, Math.max(1.5, ear * ry * 0.24), 0, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.arc(ex + gazeX, eyeY, 8, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(245, 184, 46, 0.78)";
+    ctx.ellipse(ex, eyeY, rx * 0.15, Math.max(1.5, ear * ry * 0.2), 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(14,18,26,0.55)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(236,242,250,0.85)";
     ctx.lineWidth = 1.1;
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.arc(ex + gazeX, eyeY, 3.5, 0, Math.PI * 2);
+    ctx.arc(ex + gazeX, eyeY, 7.5, 0, Math.PI * 2);
+    ctx.strokeStyle = "rgba(245, 184, 46, 0.8)";
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(ex + gazeX, eyeY, 3.4, 0, Math.PI * 2);
     ctx.fillStyle = COLORS.gold;
+    ctx.shadowColor = COLORS.gold;
+    ctx.shadowBlur = 8;
     ctx.fill();
+    ctx.shadowBlur = 0;
   }
 
-  // Lips
-  ctx.strokeStyle = "rgba(248, 250, 252, 0.82)";
-  ctx.lineWidth = 1.2;
+  const lipOpen = Math.max(2, state.mouthOpenAvg * ry * 0.26);
   ctx.beginPath();
-  ctx.ellipse(cx + yaw * rx * 0.28, cy + ry * 0.44, rx * 0.34, Math.max(2, state.mouthOpenAvg * ry * 0.28), 0, 0, Math.PI * 2);
+  ctx.ellipse(cx + shift, cy + ry * 0.50, rx * 0.25, lipOpen, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(20,26,36,0.45)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(244,248,255,0.85)";
+  ctx.lineWidth = 1.2;
   ctx.stroke();
   ctx.restore();
 
