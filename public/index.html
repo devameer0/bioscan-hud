@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BioScan — Real-Time Face &amp; Voice AI Detector</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOP HUD BAR -->
+    <header class="hud-header">
+      <div class="brand-group">
+        <span class="brand-dot" id="brandDot"></span>
+        <span class="brand-title">BIOSCAN</span>
+        <span class="brand-sub">FACE &amp; VOICE FORENSIC HUD</span>
+      </div>
+
+      <div class="header-right">
+        <span class="rec-badge hidden" id="recBadge">
+          <span class="rec-dot"></span>REC <span id="recTimer">00:00</span>
+        </span>
+        <span class="mode-pill" id="modePill">DEMO SIGNAL</span>
+        <div class="verdict-banner state-gold" id="verdictBanner">
+          <span class="verdict-dot"></span>
+          <span id="verdictBannerText">HUMAN 86%</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- MAIN WORKSPACE -->
+    <main class="workspace">
+      <!-- LEFT: LIVE VIDEO + 468-PT MESH STAGE -->
+      <section class="stage-column">
+        <div class="stage-frame" id="stageFrame">
+          <canvas id="hudCanvas"></canvas>
+          <video id="sourceVideo" playsinline muted crossorigin="anonymous" class="hidden-media"></video>
+
+          <!-- HUD corner brackets -->
+          <span class="corner tl"></span>
+          <span class="corner tr"></span>
+          <span class="corner bl"></span>
+          <span class="corner br"></span>
+
+          <!-- Stage Top Overlays -->
+          <div class="stage-overlay-top">
+            <div class="track-pill" id="trackPill">
+              <span class="track-indicator"></span>
+              <span id="trackStatusText">DEMO // 468 PTS LOCKED</span>
+            </div>
+            <div class="timecode-pill" id="timecodePill">00:00.00 // 30 FPS</div>
+          </div>
+
+          <!-- Stage Bottom Subtle Info -->
+          <div class="stage-overlay-bottom">
+            <span class="source-tag" id="sourceTag">INTERACTIVE DEMO — UPLOAD VIDEO OR ENABLE CAMERA</span>
+            <span class="engine-tag" id="engineTag">MESH ENGINE: LOADING</span>
+          </div>
+        </div>
+
+        <!-- CONTROL BAR -->
+        <div class="control-bar">
+          <input type="file" id="videoFileInput" accept="video/mp4,video/webm,video/quicktime,video/*" class="hidden-media" />
+          <button class="ctrl-btn primary" id="btnUpload" title="Upload MP4, WebM, or MOV video">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Upload</span>
+          </button>
+          <button class="ctrl-btn" id="btnCamera" title="Toggle live webcam">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+            <span>Camera</span>
+          </button>
+          <button class="ctrl-btn active" id="btnDemo" title="Interactive live signal simulation">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+            <span>Demo</span>
+          </button>
+          <button class="ctrl-btn" id="btnPlayPause" title="Play or Pause">
+            <svg id="iconPause" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+            <svg id="iconPlay" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <span id="playPauseLabel">Pause</span>
+          </button>
+          <button class="ctrl-btn accent-gold" id="btnAiCheck" title="Run Gemini multimodal forensic deep-check">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L14.8 8.5L22 9.3L16.5 14L18.2 21L12 17.3L5.8 21L7.5 14L2 9.3L9.2 8.5L12 2Z"/></svg>
+            <span id="aiCheckLabel">AI Check</span>
+          </button>
+          <button class="ctrl-btn accent-copper" id="btnRecord" title="Record & download HUD video clip">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/></svg>
+            <span id="recordLabel">Rec HUD</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- MOBILE TAB BAR (hidden on desktop) -->
+      <nav class="mobile-tabs" id="mobileTabs" aria-label="Telemetry Views">
+        <button class="tab-btn active" data-tab="metrics">Metrics</button>
+        <button class="tab-btn" data-tab="voice">Voice</button>
+        <button class="tab-btn" data-tab="gaze">Gaze &amp; AI</button>
+      </nav>
+
+      <!-- RIGHT: TELEMETRY DASHBOARD -->
+      <aside class="dashboard" id="dashboard" data-active-tab="metrics">
+        <!-- BAND 1: 3D FACE MESH + CORE HUMAN SCORE GAUGE -->
+        <div class="dash-row row-top tab-panel tab-metrics">
+          <div class="card mesh-card">
+            <div class="card-head">
+              <span class="card-title">FACE MESH 3D</span>
+              <span class="card-badge" id="meshPtsBadge">468 PTS</span>
+            </div>
+            <div class="mesh-body">
+              <div class="mesh-canvas-wrap">
+                <canvas id="mesh3dCanvas"></canvas>
+              </div>
+              <div class="mesh-metrics">
+                <div class="kv"><span>FPS</span><strong id="valFps">30</strong></div>
+                <div class="kv"><span>BLINK/M</span><strong id="valBlinkRate">15.2</strong></div>
+                <div class="kv"><span>EYE EAR</span><strong id="valEar">0.30</strong></div>
+                <div class="kv"><span>MOUTH</span><strong id="valMouth">0.14</strong></div>
+                <div class="kv"><span>SYMM</span><strong id="valSymm">94%</strong></div>
+                <div class="kv"><span>JITTER</span><strong id="valJitter">0.09</strong></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card score-card">
+            <div class="card-head">
+              <span class="card-title">AUTH SCORE</span>
+              <span class="card-badge" id="scoreSourceBadge">LIVE</span>
+            </div>
+            <div class="gauge-wrap">
+              <svg class="gauge-svg" viewBox="0 0 120 120">
+                <circle class="gauge-track" cx="60" cy="60" r="48" />
+                <circle class="gauge-arc" id="gaugeArc" cx="60" cy="60" r="48" />
+              </svg>
+              <div class="gauge-center">
+                <div class="gauge-pct" id="gaugePct">86%</div>
+                <div class="gauge-sub" id="gaugeSub">LIKELY REAL</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- BAND 2: VOICE & AUDIO WAVEFORM -->
+        <div class="card voice-card tab-panel tab-voice">
+          <div class="card-head">
+            <span class="card-title">VOICE &amp; AUDIO SPECTRUM</span>
+            <span class="card-badge" id="audioStatusBadge">SYNTH DEMO</span>
+          </div>
+          <div class="voice-stats">
+            <div class="vstat"><span>LOUD</span><strong id="valDb">-22 dB</strong></div>
+            <div class="vstat"><span>PITCH</span><strong id="valPitch">142 Hz</strong></div>
+            <div class="vstat"><span>CLARITY</span><strong id="valClarity">84%</strong></div>
+            <div class="vstat"><span>PEAK</span><strong id="valPeak">0.48</strong></div>
+          </div>
+          <div class="voice-canvas-wrap">
+            <canvas id="voiceCanvas"></canvas>
+          </div>
+        </div>
+
+        <!-- BAND 3: 6 TELEMETRY MICRO-GRAPHS (POLYGRAPH GRID) -->
+        <div class="card poly-card tab-panel tab-metrics">
+          <div class="card-head">
+            <span class="card-title">BIOMETRIC POLYGRAPH</span>
+            <span class="card-badge">6 CHANNELS</span>
+          </div>
+          <div class="poly-grid">
+            <div class="micro-graph">
+              <div class="mg-head"><span>BLINK EAR</span><strong id="mgEarVal">0.30</strong></div>
+              <canvas class="mg-canvas" data-channel="ear"></canvas>
+            </div>
+            <div class="micro-graph">
+              <div class="mg-head"><span>LIP SYNC</span><strong id="mgLipVal">78%</strong></div>
+              <canvas class="mg-canvas" data-channel="lip"></canvas>
+            </div>
+            <div class="micro-graph">
+              <div class="mg-head"><span>PITCH VAR</span><strong id="mgPitchVal">142Hz</strong></div>
+              <canvas class="mg-canvas" data-channel="pitch"></canvas>
+            </div>
+            <div class="micro-graph">
+              <div class="mg-head"><span>LOUDNESS</span><strong id="mgLoudVal">-22dB</strong></div>
+              <canvas class="mg-canvas" data-channel="loud"></canvas>
+            </div>
+            <div class="micro-graph">
+              <div class="mg-head"><span>MESH JITTER</span><strong id="mgJitterVal">0.09</strong></div>
+              <canvas class="mg-canvas" data-channel="jitter"></canvas>
+            </div>
+            <div class="micro-graph">
+              <div class="mg-head"><span>HEAD POSE</span><strong id="mgPoseVal">+2°</strong></div>
+              <canvas class="mg-canvas" data-channel="pose"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- BAND 4: EYE GAZE CROPS + SKIN/SHARPNESS + GEMINI AI VERDICT -->
+        <div class="dash-row row-bottom tab-panel tab-gaze">
+          <div class="card gaze-card">
+            <div class="card-head">
+              <span class="card-title">EYE GAZE LOCK</span>
+              <span class="card-badge">L / R</span>
+            </div>
+            <div class="eye-pair">
+              <div class="eye-box">
+                <canvas id="leftEyeCanvas"></canvas>
+                <span class="eye-label">L-IRIS</span>
+              </div>
+              <div class="eye-box">
+                <canvas id="rightEyeCanvas"></canvas>
+                <span class="eye-label">R-IRIS</span>
+              </div>
+            </div>
+            <div class="skin-bar-wrap">
+              <div class="skin-bar-head">
+                <span>TEXTURE / SHARPNESS</span>
+                <strong id="valSharpness">79%</strong>
+              </div>
+              <div class="skin-bar-track">
+                <div class="skin-bar-fill" id="sharpnessFill" style="width: 79%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card ai-card">
+            <div class="card-head">
+              <span class="card-title">AI VERDICT</span>
+              <span class="card-badge" id="aiSourceBadge">STANDBY</span>
+            </div>
+            <p class="ai-summary" id="aiSummary">
+              Live telemetry active. Upload a video or enable camera and click AI Check for a Gemini multimodal forensic verdict.
+            </p>
+            <div class="ai-anomaly" id="aiAnomaly">
+              <span class="anom-tag">SIGNAL</span>
+              <span id="aiAnomalyText">468-pt geometry &amp; blink cadence nominal</span>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
